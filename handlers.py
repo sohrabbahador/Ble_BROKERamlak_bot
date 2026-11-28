@@ -31,6 +31,15 @@ from keyboards import kb_main
 from property import handle_user_actions
 from rent_property import handle_rent_flow
 
+# ثبت و انتشار فایل‌های فروش از کانال فایلینگ؛ اگر ماژول مشکل داشته باشد بقیه‌ی ربات بدون تغییر کار می‌کند.
+try:
+    from sale_listing import handle_sale_channel_post
+except Exception as _sale_import_error:
+    print("Sale listing module disabled:", repr(_sale_import_error))
+
+    async def handle_sale_channel_post(msg, is_edit=False):
+        return False
+
 
 async def is_member(user_id):
     try:
@@ -98,6 +107,8 @@ async def process_bale_webhook(d: dict):
         # =============================================================
 
         if ct == "channel":
+            if msg and await handle_sale_channel_post(msg, bool(d.get("edited_channel_post"))):
+                return
             if msg:
                 photos = [msg["photo"][-1]["file_id"]] if msg.get("photo") else []
                 # «ناموجود» نباید به‌اشتباه به‌عنوان «موجود» تشخیص داده شود.

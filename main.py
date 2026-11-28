@@ -8,10 +8,22 @@ from handlers import process_bale_webhook
 
 app = FastAPI()
 
+# آدرس‌های عمومی فهرست و عکس فایل‌های فروش برای سایت
+try:
+    from sale_public import router as sale_public_router
+    app.include_router(sale_public_router)
+except Exception as _sale_public_error:
+    print("Sale public API disabled:", repr(_sale_public_error))
+
 @app.on_event("startup")
 def startup_event():
     # راه‌اندازی اولیه دیتابیس
     init_db()
+    try:
+        from sale_listing import init_sale_indexes
+        init_sale_indexes()
+    except Exception as exc:
+        print("Sale indexes skipped:", repr(exc))
 
 @app.get("/")
 def home():
