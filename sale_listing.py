@@ -390,7 +390,10 @@ async def _bale(method, payload):
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=8.0)) as client:
             response = await client.post("%s/%s" % (BASE_URL, method), json=payload)
-            return response.json()
+            result = response.json()
+            if not (isinstance(result, dict) and result.get("ok")) and method != "deleteMessage":
+                print("Sale Bale API not ok (%s): %s" % (method, str(result)[:300]))
+            return result
     except Exception as exc:
         print("Sale Bale API error (%s): %r" % (method, exc))
         return None
@@ -428,6 +431,7 @@ _pending = db["sale_pending_photos"]
 
 
 def init_sale_indexes():
+    print("Sale module ready: filing=%s publish=%s" % (SALE_FILING_CHAT_ID, SALE_PUBLISH_CHAT_ID))
     try:
         _pending.create_index("created_at", expireAfterSeconds=86400)
         db["files"].create_index([("sale_v2", 1), ("sale_code", 1)])
@@ -660,6 +664,7 @@ async def handle_sale_channel_post(msg, is_edit=False):
     try:
         text = ((msg or {}).get("text") or (msg or {}).get("caption") or "").strip()
         if text in ("/chatid", "شناسه کانال"):
+            print("Sale /chatid -> chat_id=%s title=%s" % (chat_id, chat.get("title", "—")))
             await _notify_admin("شناسه این کانال: %s\nنام: %s" % (chat_id, chat.get("title", "—")))
             return True
         if SALE_FILING_CHAT_ID is None:
