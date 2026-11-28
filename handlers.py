@@ -87,9 +87,13 @@ async def process_bale_webhook(d: dict):
                 msg.get("text", "") or msg.get("caption", ""),
             )
         else:
+            print("Update ignored (no message):", list(d.keys())[:6])
             return
         if not cid:
             return
+        if ct != "private":
+            # فقط برای عیب‌یابی کانال و گروه: شناسه چت در لاگ Render نوشته می‌شود.
+            print("Non-private update: keys=%s chat_id=%s type=%s text=%r" % (list(d.keys())[:6], cid, ct, (txt or "")[:30]))
         uid, adm = cid, cid == ADMIN_ID
 
         # ========== حالت تعمیرات (قفل کامل برای کاربران عادی) ==========
