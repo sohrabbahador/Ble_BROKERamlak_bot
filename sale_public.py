@@ -82,6 +82,8 @@ def _load_listings(base):
             "r": card.get("r"),
             "f": card.get("f", "—"),
             "x": card.get("x", ""),
+            "am": card.get("am") if isinstance(card.get("am"), list) else None,
+            "info": card.get("info") if isinstance(card.get("info"), list) else None,
             "photoUrls": [base + "/public/sale/photo?file_id=" + quote(str(fid), safe="") for fid in ids if fid],
         }
         listings.append(listing)
