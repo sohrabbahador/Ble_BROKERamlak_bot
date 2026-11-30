@@ -14,6 +14,12 @@ import httpx
 
 from config import ADMIN_ID, BASE_URL, db
 
+try:
+    import crm_common  # اطلاعات خصوصی برای CRM اپ؛ اگر مشکلی داشت بقیه‌ی ربات بدون تغییر کار می‌کند
+except Exception as _crm_import_error:
+    print("CRM helpers disabled:", repr(_crm_import_error))
+    crm_common = None
+
 
 # ============================== تنظیمات ==============================
 def _env_int(name):
@@ -464,6 +470,34 @@ async def _send_with_fallback(method, payload, text_key):
 # ============================== دیتابیس ==============================
 SALE_FILTER = {"source": "sale_bale", "sale_v2": True}
 _pending = db["sale_pending_photos"]
+_crm_private = db["sale_crm_private"]  # اطلاعات خصوصی مالک؛ فقط تا زمانی که فایل موجود است و هرگز عمومی نمی‌شود
+
+
+def _drop_private(code):
+    try:
+        if code:
+            _crm_private.delete_one({"_id": code})
+    except Exception as exc:
+        print("Sale CRM private delete error:", repr(exc))
+
+
+def _sync_private(existing, code, text):
+    """ذخیره‌ی بخش خصوصی پست؛ اگر پست بخش خصوصی نداشته باشد داده‌ی قبلی دست نمی‌خورد."""
+    if crm_common is None:
+        return
+    try:
+        old = (existing or {}).get("sale_code")
+        data = crm_common.parse_private(text)
+        if old and old != code:  # کد فایل عوض شده است
+            previous = _crm_private.find_one({"_id": old})
+            _crm_private.delete_one({"_id": old})
+            if data is None and previous:
+                previous = {k: v for k, v in previous.items() if k != "_id"}
+                _crm_private.update_one({"_id": code}, {"$set": previous}, upsert=True)
+        if data is not None:
+            _crm_private.update_one({"_id": code}, {"$set": dict(data, updated_at=time.time())}, upsert=True)
+    except Exception as exc:
+        print("Sale CRM private error:", repr(exc))
 
 
 def init_sale_indexes():
@@ -618,6 +652,7 @@ async def _process_filing(msg, is_edit):
                 existing.get("source_message_id") == message_id or existing.get("sale_code") == code):
             await _unpublish(existing)
             db["files"].update_one({"_id": existing["_id"]}, {"$set": {"is_available": False, "updated_at": time.time()}})
+            _drop_private(existing.get("sale_code") or code)  # با ناموجود شدن، اطلاعات خصوصی هم حذف می‌شود
             await _notify_admin("🗑 فایل %s ناموجود شد؛ از کانال بروکر و سایت برداشته شد." % code)
         else:
             await _notify_admin("ℹ️ فایل %s در ربات ثبت‌شده نبود؛ تغییری انجام نشد." % code)
@@ -667,6 +702,8 @@ async def _process_filing(msg, is_edit):
         print("Sale save error:", repr(exc))
         await _notify_admin("❌ ذخیره فایل %s ناموفق بود: %s" % (code, str(exc)[:160]))
         return
+
+    _sync_private(existing, code, text)
 
     if group_id:
         pending = _pending.find_one({"_id": _group_key(chat_id, group_id)})

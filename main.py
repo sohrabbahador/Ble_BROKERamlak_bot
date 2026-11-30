@@ -15,6 +15,13 @@ try:
 except Exception as _sale_public_error:
     print("Sale public API disabled:", repr(_sale_public_error))
 
+# آدرس محافظت‌شده‌ی همگام‌سازی فایل‌ها با اپ (CRM)
+try:
+    from crm_api import router as crm_router
+    app.include_router(crm_router)
+except Exception as _crm_error:
+    print("CRM API disabled:", repr(_crm_error))
+
 @app.on_event("startup")
 def startup_event():
     # راه‌اندازی اولیه دیتابیس
