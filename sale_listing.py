@@ -134,58 +134,16 @@ def _key(raw):
 
 def parse_fields(text):
     fields = {}
-    compact_lines = []
     for line in public_part(text).splitlines():
         line = line.strip()
         if not line or line.startswith("———"):
             continue
         m = re.match(r"^([^:：\n]{1,40}?)\s*[:：]\s*(.*)$", line)
-        if m:
-            key = _key(m.group(1))
-            if key:
-                fields[key] = m.group(2).strip()
-        else:
-            compact_lines.append(line)
-
-    # قالب فشرده‌ی فایلینگ: نوع و منطقه در یک خط نوشته می‌شوند.
-    sale_value = fields.get("فروش", "")
-    region_match = re.search(r"منطقه\s*[:：]?\s*(\d+\s*(?:تهران)?)", sale_value)
-    if region_match:
-        fields.setdefault("منطقه", region_match.group(1).strip())
-        sale_value = sale_value[:region_match.start()] + sale_value[region_match.end():]
-        fields["فروش"] = sale_value.strip()
-
-    # مشخصات فشرده با جداکننده‌ی | به فیلدهای مستقل تبدیل می‌شوند.
-    for line in compact_lines:
-        if "|" not in line:
+        if not m:
             continue
-        for part in line.split("|"):
-            part = part.strip()
-            m = re.search(r"(\d+(?:[.,]\d+)?)\s*متر", part)
-            if m:
-                fields.setdefault("متراژ", m.group(1))
-                continue
-            m = re.search(r"(\d+)\s*خواب", part)
-            if m:
-                fields.setdefault("تعداد خواب", m.group(1))
-                continue
-            m = re.search(r"(\d+)\s*سال(?:ه)?", part)
-            if m:
-                fields.setdefault("سال ساخت", m.group(1))
-                continue
-            m = re.search(r"(\d+)\s*طبقه", part)
-            if m:
-                fields.setdefault("تعداد طبقه", m.group(1))
-                continue
-            m = re.search(r"طبقه\s*([^|]+)", part)
-            if m:
-                fields.setdefault("طبقه", m.group(1).strip())
-
-    # امکاناتی که به صورت «نام امکان ✅» پشت سر هم آمده‌اند.
-    for amenity in ("آسانسور", "پارکینگ", "انباری", "تراس"):
-        if re.search(re.escape(amenity) + r"\s*✅|✅\s*" + re.escape(amenity), " ".join(compact_lines)):
-            fields.setdefault(amenity, "دارد")
-
+        key = _key(m.group(1))
+        if key:
+            fields[key] = m.group(2).strip()
     return fields
 
 
@@ -345,7 +303,7 @@ def build_record(fields, category, code):
     units_per_floor = _value(fields, "تعداد واحد در هر طبقه")
     region = _value(fields, "منطقه")
     location = _value(fields, "موقعیت") or region or "موقعیت ثبت نشده"
-    header_place = ("منطقه " + region) if region else location
+    header_place = region or location
 
     amenities = [name for name in ("آسانسور", "پارکینگ", "انباری", "تراس") if is_yes(fields.get(name, ""))]
     deed = _value(fields, "سند")
@@ -355,36 +313,32 @@ def build_record(fields, category, code):
     if total_label and "تومان" not in total_label:
         total_label += " تومان"
 
-    # فقط چیدمان متن عمومی؛ برچسب دسته‌بندی، فیلدها و محاسبات خودکار بدون تغییر می‌مانند.
-    lines = ["%s   %s   کد %s" % (cat["tag"], header_place, code), "", "📍موقعیت: *%s*" % location, "", "📋 *مشخصات ملک*؛"]
+    lines = ["%s «%s»" % (cat["tag"], header_place), "کد %s" % code, "", "📍موقعیت: *%s*" % location, "", "📋 *مشخصات ملک*؛"]
     meter_main = _strip_meter_unit(meter_text)
-    building = _strip_meter_unit(_value(fields, "متراژ بنا")) if cat["basis"] == "land" else ""
-    property_details = []
     if meter_main:
         label = "متراژ زمین" if (cat["basis"] == "land" and (fields.get("متراژ زمین") or fields.get("عرصه"))) else "متراژ"
-        property_details.append("%s متر" % meter_main)
-    if rooms_dec:
-        property_details.append("%s خواب" % rooms_dec_text(rooms_dec))
-    year_text = _value(fields, "سال ساخت")
-    if year_text:
-        property_details.append("%s ساله" % year_text)
-    if floors_total:
-        property_details.append("%s طبقه" % floors_total)
-    if floor_text:
-        property_details.append("طبقه %s" % floor_text)
-    if property_details:
-        lines.append(" | ".join(property_details))
+        extra = (" | %s خواب" % rooms_dec_text(rooms_dec)) if rooms_dec else ""
+        lines.append("📏 %s: * %s متر%s *" % (label, meter_main, extra))
+    elif rooms_dec:
+        lines.append("🛏 تعداد خواب: *%s*" % rooms_dec_text(rooms_dec))
+    building = _strip_meter_unit(_value(fields, "متراژ بنا")) if cat["basis"] == "land" else ""
     if building:
         lines.append("🏠 متراژ بنا: * %s متر *" % building)
+    if floor_text and floors_total:
+        lines.append("🏢 طبقه:* %s (ساختمان %s طبقه)*" % (floor_text, floors_total))
+    elif floor_text:
+        lines.append("🏢 طبقه: *%s*" % floor_text)
+    elif floors_total:
+        lines.append("🏢 تعداد طبقات: *%s*" % floors_total)
     if units_per_floor:
         lines.append("👥 تعداد واحد: *%s واحد در هر طبقه*" % units_per_floor)
-    for key, emoji in (("بر", "📐"), ("کاربری", "🧭"), ("دهنه", "🪟"),
+    for key, emoji in (("سال ساخت", "🏗"), ("بر", "📐"), ("کاربری", "🧭"), ("دهنه", "🪟"),
                        ("تاریخ تحویل", "📅"), ("درصد پیشرفت", "📈"), ("نحوه پرداخت", "💳")):
         val = _value(fields, key)
         if val:
             lines.append("%s %s: *%s*" % (emoji, key, val))
     if amenities:
-        lines.append("   ".join("✅" + name for name in amenities))
+        lines.append("".join("✅" + name for name in amenities))
     if deed:
         lines.append("📜 سند: *%s*" % deed)
     if living:
