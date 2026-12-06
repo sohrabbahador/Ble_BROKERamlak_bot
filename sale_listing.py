@@ -313,32 +313,36 @@ def build_record(fields, category, code):
     if total_label and "تومان" not in total_label:
         total_label += " تومان"
 
-    lines = ["%s «%s»" % (cat["tag"], header_place), "کد %s" % code, "", "📍موقعیت: *%s*" % location, "", "📋 *مشخصات ملک*؛"]
+    # فقط چیدمان متن عمومی؛ برچسب دسته‌بندی، فیلدها و محاسبات خودکار بدون تغییر می‌مانند.
+    lines = ["%s «%s»   کد %s" % (cat["tag"], header_place, code), "", "📍موقعیت: *%s*" % location, "", "📋 *مشخصات ملک*؛"]
     meter_main = _strip_meter_unit(meter_text)
+    building = _strip_meter_unit(_value(fields, "متراژ بنا")) if cat["basis"] == "land" else ""
+    property_details = []
     if meter_main:
         label = "متراژ زمین" if (cat["basis"] == "land" and (fields.get("متراژ زمین") or fields.get("عرصه"))) else "متراژ"
-        extra = (" | %s خواب" % rooms_dec_text(rooms_dec)) if rooms_dec else ""
-        lines.append("📏 %s: * %s متر%s *" % (label, meter_main, extra))
-    elif rooms_dec:
-        lines.append("🛏 تعداد خواب: *%s*" % rooms_dec_text(rooms_dec))
-    building = _strip_meter_unit(_value(fields, "متراژ بنا")) if cat["basis"] == "land" else ""
+        property_details.append("%s متر" % meter_main)
+    if rooms_dec:
+        property_details.append("%s خواب" % rooms_dec_text(rooms_dec))
+    year_text = _value(fields, "سال ساخت")
+    if year_text:
+        property_details.append("%s ساله" % year_text)
+    if floors_total:
+        property_details.append("%s طبقه" % floors_total)
+    if floor_text:
+        property_details.append("طبقه %s" % floor_text)
+    if property_details:
+        lines.append(" | ".join(property_details))
     if building:
         lines.append("🏠 متراژ بنا: * %s متر *" % building)
-    if floor_text and floors_total:
-        lines.append("🏢 طبقه:* %s (ساختمان %s طبقه)*" % (floor_text, floors_total))
-    elif floor_text:
-        lines.append("🏢 طبقه: *%s*" % floor_text)
-    elif floors_total:
-        lines.append("🏢 تعداد طبقات: *%s*" % floors_total)
     if units_per_floor:
         lines.append("👥 تعداد واحد: *%s واحد در هر طبقه*" % units_per_floor)
-    for key, emoji in (("سال ساخت", "🏗"), ("بر", "📐"), ("کاربری", "🧭"), ("دهنه", "🪟"),
+    for key, emoji in (("بر", "📐"), ("کاربری", "🧭"), ("دهنه", "🪟"),
                        ("تاریخ تحویل", "📅"), ("درصد پیشرفت", "📈"), ("نحوه پرداخت", "💳")):
         val = _value(fields, key)
         if val:
             lines.append("%s %s: *%s*" % (emoji, key, val))
     if amenities:
-        lines.append("".join("✅" + name for name in amenities))
+        lines.append("   ".join("✅" + name for name in amenities))
     if deed:
         lines.append("📜 سند: *%s*" % deed)
     if living:
