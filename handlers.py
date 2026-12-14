@@ -191,6 +191,17 @@ async def process_bale_webhook(d: dict):
             return
 
         if adm:
+            if txt in ["📢 ارسال به کانال فروش: روشن", "📢 ارسال به کانال فروش: خاموش"]:
+                from sale_listing import is_sale_channel_publish_enabled, set_sale_channel_publish_enabled
+                new_state = not is_sale_channel_publish_enabled()
+                set_sale_channel_publish_enabled(new_state)
+                status = "روشن" if new_state else "خاموش"
+                await send_msg(
+                    cid,
+                    "✅ ارسال فایل‌های فروش به کانال نمایش بله اکنون *%s* است.\n\nثبت و نمایش فایل در سایت و اپ‌ها مستقل از این کلید ادامه دارد." % status,
+                    kb_main(adm),
+                )
+                return
             if "🔒 فعال‌سازی حالت تعمیرات" in txt:
                 set_maintenance(True)
                 await send_msg(cid, "🔒 *حالت تعمیرات فعال شد.*\n\nکاربران عادی دیگر به ربات دسترسی ندارند و کیبورد آن‌ها حذف می‌شود.")

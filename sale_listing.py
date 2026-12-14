@@ -35,6 +35,21 @@ SALE_PUBLISH_CHAT_ID = _env_int("SALE_PUBLISH_CHAT_ID")  # کانال بروکر
 SALE_PHONES = [p.strip() for p in os.getenv("SALE_PHONES", "09123692401,09003692401").split(",") if p.strip()]
 SALE_CHANNEL_HANDLE = os.getenv("SALE_CHANNEL_HANDLE", "@BROKER_amlak").strip() or "@BROKER_amlak"
 
+# تنظیم پایدار ارسال فایل‌های فروش به کانال عمومی؛ فقط از داشبورد ادمین تغییر می‌کند.
+_SALE_SETTINGS = db["sale_settings"]
+
+def is_sale_channel_publish_enabled():
+    setting = _SALE_SETTINGS.find_one({"_id": "channel_publish_enabled"}) or {}
+    return setting.get("enabled", True) is not False
+
+def set_sale_channel_publish_enabled(enabled):
+    _SALE_SETTINGS.update_one(
+        {"_id": "channel_publish_enabled"},
+        {"$set": {"enabled": bool(enabled), "updated_at": datetime.utcnow()}},
+        upsert=True,
+    )
+    return bool(enabled)
+
 # ============================== ابزار متن ==============================
 _LETTERS = str.maketrans({"ي": "ی", "ك": "ک", "\u200f": "", "\u200e": "", "\ufeff": ""})
 _TO_EN = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
@@ -567,8 +582,8 @@ async def _unpublish(doc):
 
 
 async def _publish(doc_id, public_text, photo_id):
-    """ارسال یا ویرایش پیام فایل در کانال بروکر؛ بازمی‌گرداند True اگر منتشر/به‌روز شد."""
-    if not SALE_PUBLISH_CHAT_ID:
+    """ارسال یا ویرایش پیام فایل فروش در کانال بروکر، در صورت فعال بودن تنظیم ادمین."""
+    if not SALE_PUBLISH_CHAT_ID or not is_sale_channel_publish_enabled():
         return False
     doc = db["files"].find_one({"_id": doc_id}) or {}
     chat = SALE_PUBLISH_CHAT_ID
@@ -725,10 +740,12 @@ async def _process_filing(msg, is_edit):
     summary = ["✅ فایل %s %s شد (%s)." % (code, "ثبت" if created else "به‌روزرسانی", category)]
     summary.append("قیمت کل: %s" % record["site_card"]["priceLabel"])
     summary.append("قیمت هر متر: %s" % (toman_words(record["unit_price"]) if record["unit_price"] else "محاسبه نشد"))
-    if SALE_PUBLISH_CHAT_ID:
-        summary.append("انتشار در کانال بروکر: %s" % ("انجام شد" if published else "ناموفق؛ گزارش اجرا را ببین"))
-    else:
+    if not SALE_PUBLISH_CHAT_ID:
         summary.append("انتشار در کانال بروکر: غیرفعال (SALE_PUBLISH_CHAT_ID تنظیم نشده)")
+    elif not is_sale_channel_publish_enabled():
+        summary.append("انتشار در کانال بروکر: طبق تنظیم ادمین خاموش است؛ فایل در سایت و اپ‌ها ثبت شد.")
+    else:
+        summary.append("انتشار در کانال بروکر: %s" % ("انجام شد" if published else "ناموفق؛ گزارش اجرا را ببین"))
     summary += ["⚠️ " + w for w in warnings]
     await _notify_admin("\n".join(summary))
 

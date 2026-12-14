@@ -15,6 +15,12 @@ def kb_main(is_admin=False):
         kb.append([{"text": "📊 آمار ربات"}, {"text": "👥 لیست کاربران"}])
         kb.append([{"text": "📢 ارسال پیام همگانی"}, {"text": "بازگشت به منو اصلی"}])
         kb.append([{"text": "🤖 دستیار هوشمند فروش"}])
+        try:
+            from sale_listing import is_sale_channel_publish_enabled
+            publish_enabled = is_sale_channel_publish_enabled()
+        except Exception:
+            publish_enabled = True
+        kb.append([{"text": "📢 ارسال به کانال فروش: روشن" if publish_enabled else "📢 ارسال به کانال فروش: خاموش"}])
         kb.append([{"text": "🔒 فعال‌سازی حالت تعمیرات"}, {"text": "🔓 غیرفعال‌سازی حالت تعمیرات"}])
 
     return {"keyboard": kb, "resize_keyboard": True}
