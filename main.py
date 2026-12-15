@@ -22,6 +22,13 @@ try:
 except Exception as _crm_error:
     print("CRM API disabled:", repr(_crm_error))
 
+# درخواست‌های اپ کاربران و مدیریت آن‌ها از پنل مدیر
+try:
+    from requests_api import router as requests_router
+    app.include_router(requests_router)
+except Exception as _requests_error:
+    print("Requests API disabled:", repr(_requests_error))
+
 @app.on_event("startup")
 def startup_event():
     # راه‌اندازی اولیه دیتابیس
