@@ -33,8 +33,16 @@ _PRIVATE_ALIASES = {
     "address": ("آدرس دقیق", "آدرس"),
     "visit": ("نحوه بازدید",),
     "commission": ("کمیسیون",),
-    "notes": ("توضیحات", "توضیحات داخلی", "یادداشت"),
+    "notes": ("توضیحات", "توضیحات داخلی", "یادداشت", "توضیحات خصوصی"),
     "listed": ("زمان درج آگهی یا گفتگو", "زمان درج"),
+    # فیلدهای بخش خصوصی قالب ویلایی / کلنگی / زمین
+    "owners_count": ("تعداد مالکین",),
+    "other_owners": ("مشخصات سایر مالکین",),
+    "agreed": ("قیمت مورد توافق",),
+    "minprice": ("حداقل قیمت فروش",),
+    "docs": ("وضعیت مدارک",),
+    "source": ("منبع فایل",),
+    "result": ("نتیجه",),
 }
 _ALIAS_TO_FIELD = {alias: field for field, aliases in _PRIVATE_ALIASES.items() for alias in aliases}
 PRIVATE_FIELDS = tuple(_PRIVATE_ALIASES)
@@ -147,7 +155,13 @@ def build_record(src, ty, code, base, private, updated_ms):
     """رکورد متنی فایل برای اپ؛ private می‌تواند خالی باشد."""
     private = private or {}
     price_million = int(base.get("p") or 0)
-    return {
+    extra_notes = [
+        "%s: %s" % (label, private[key]) for key, label in (
+            ("owners_count", "تعداد مالکین"), ("other_owners", "مشخصات سایر مالکین"),
+            ("agreed", "قیمت مورد توافق"), ("minprice", "حداقل قیمت فروش"),
+            ("docs", "وضعیت مدارک"), ("source", "منبع فایل"), ("result", "نتیجه")) if private.get(key)]
+    notes_text = "\n".join(x for x in [str(private.get("notes") or "")] + extra_notes if x)
+    record = {
         "code": str(code),
         "src": src,
         "ty": ty,
@@ -165,6 +179,11 @@ def build_record(src, ty, code, base, private, updated_ms):
         "cmt": str(private.get("commission") or ""),
         "ad": str(private.get("address") or ""),
         "vm": str(private.get("visit") or ""),
-        "nt": str(private.get("notes") or ""),
+        "nt": notes_text,
         "u": int(updated_ms or 0),
     }
+    if base.get("bt"):
+        record["bt"] = 1  # فایل تهاتری: در دسته‌ی تهاتر هم نمایش داده می‌شود
+    if base.get("ct"):
+        record["ct"] = int(base["ct"])
+    return record

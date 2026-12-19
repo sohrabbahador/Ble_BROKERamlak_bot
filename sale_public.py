@@ -56,11 +56,19 @@ def _options(request, methods="GET, OPTIONS"):
 
 
 # ============================== فهرست فایل‌ها ==============================
+def _created_ms(doc):
+    """زمان ثبت اولیه‌ی فایل (از شناسه‌ی Mongo) به میلی‌ثانیه؛ برای ترتیب «جدیدترین» در اپ و سایت."""
+    try:
+        return int(doc["_id"].generation_time.timestamp() * 1000)
+    except Exception:
+        return 0
+
+
 def _load_listings(base):
     docs = db["files"].find(
         {"source": "sale_bale", "sale_v2": True, "is_available": {"$ne": False}},
-        {"_id": 0, "sale_code": 1, "site_card": 1, "photo_ids": 1, "updated_at": 1}
-    ).sort("updated_at", -1).limit(300)
+        {"_id": 1, "sale_code": 1, "site_card": 1, "photo_ids": 1, "updated_at": 1}
+    ).sort("_id", -1).limit(300)
     listings = []
     for doc in docs:
         card = doc.get("site_card")
@@ -84,6 +92,8 @@ def _load_listings(base):
             "x": card.get("x", ""),
             "am": card.get("am") if isinstance(card.get("am"), list) else None,
             "info": card.get("info") if isinstance(card.get("info"), list) else None,
+            "barter": bool(card.get("barter")),
+            "ct": _created_ms(doc),
             "photoUrls": [base + "/public/sale/photo?file_id=" + quote(str(fid), safe="") for fid in ids if fid],
         }
         listings.append(listing)

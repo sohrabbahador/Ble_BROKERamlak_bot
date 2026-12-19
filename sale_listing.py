@@ -674,7 +674,12 @@ async def _process_filing(msg, is_edit):
         return
 
     # ---------- موجود ----------
-    category, category_error = detect_category(fields.get("فروش", ""))
+    land_mode = "نوع ملک" in fields  # قالب جدید ویلایی / کلنگی / زمین
+    if land_mode:
+        import land_listing
+        category, category_error = land_listing.detect_land_category(fields.get("نوع ملک", ""))
+    else:
+        category, category_error = detect_category(fields.get("فروش", ""))
     if not category:
         await _notify_admin("⚠️ فایل %s ثبت نشد: %s" % (code, category_error))
         return
@@ -690,7 +695,10 @@ async def _process_filing(msg, is_edit):
                 await _notify_admin("⚠️ کد %s برای فایل دیگری استفاده شده؛ ویرایش اعمال نشد." % code)
                 return
 
-    record, warnings = build_record(fields, category, code)
+    if land_mode:
+        record, warnings = land_listing.build_land_record(fields, category, code)
+    else:
+        record, warnings = build_record(fields, category, code)
     photo_id = _best_photo_id(msg.get("photo"))
     group_id = msg.get("media_group_id")
     now = time.time()
@@ -737,7 +745,7 @@ async def _process_filing(msg, is_edit):
         except Exception as exc:
             print("Sale alerts error:", repr(exc))
 
-    summary = ["✅ فایل %s %s شد (%s)." % (code, "ثبت" if created else "به‌روزرسانی", category)]
+    summary = ["✅ فایل %s %s شد (%s%s)." % (code, "ثبت" if created else "به‌روزرسانی", category, " + تهاتر" if record.get("barter") else "")]
     summary.append("قیمت کل: %s" % record["site_card"]["priceLabel"])
     summary.append("قیمت هر متر: %s" % (toman_words(record["unit_price"]) if record["unit_price"] else "محاسبه نشد"))
     if not SALE_PUBLISH_CHAT_ID:

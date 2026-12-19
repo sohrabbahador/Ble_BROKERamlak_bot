@@ -46,11 +46,19 @@ def _auth_error(request):
     return None
 
 
+def _created_ms(doc):
+    """زمان ثبت اولیه‌ی فایل (از شناسه‌ی Mongo) به میلی‌ثانیه؛ برای ترتیب «جدیدترین»."""
+    try:
+        return int(doc["_id"].generation_time.timestamp() * 1000)
+    except Exception:
+        return 0
+
+
 def _build_records():
     docs = db["files"].find(
         {"source": "sale_bale", "sale_v2": True, "is_available": {"$ne": False}},
-        {"_id": 0, "sale_code": 1, "site_card": 1, "updated_at": 1}
-    ).sort("updated_at", -1).limit(2000)
+        {"_id": 1, "sale_code": 1, "site_card": 1, "updated_at": 1}
+    ).sort("_id", -1).limit(2000)
     private = {d["_id"]: d for d in db["sale_crm_private"].find({})}
     records = []
     for doc in docs:
@@ -62,6 +70,7 @@ def _build_records():
         base = {
             "t": card.get("t"), "a": card.get("a"), "p": card.get("p"), "m": card.get("m"), "r": card.get("r"),
             "f": floor, "x": card.get("x"), "pl": card.get("priceLabel"),
+            "bt": 1 if card.get("barter") else 0, "ct": _created_ms(doc),
         }
         records.append(crm_common.build_record(
             "sale", "فروش", code, base, private.get(code), int(float(doc.get("updated_at") or 0) * 1000)))
@@ -90,3 +99,48 @@ async def crm_files(request: Request):
         print("CRM export error:", repr(exc))
         return _json(request, {"ok": False, "error": "export failed"}, 500)
     return _json(request, {"ok": True, "src": "sale", "total": len(records), "files": records})
+
+
+def _delete_sale_file(code):
+    """حذف کامل فایل فروش با کد داده‌شده از دیتابیس؛ تعداد رکوردهای حذف‌شده را برمی‌گرداند."""
+    docs = list(db["files"].find({"source": "sale_bale", "sale_v2": True, "sale_code": code}))
+    return docs
+
+
+@router.options("/crm/file/delete")
+async def crm_file_delete_options(request: Request):
+    return Response(status_code=204, headers=_headers(request, {
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "X-CRM-Key, Content-Type",
+        "Access-Control-Max-Age": "600",
+    }))
+
+
+@router.post("/crm/file/delete")
+async def crm_file_delete(request: Request):
+    """حذف کامل یک فایل فروش (دیتابیس، اطلاعات خصوصی و پست کانال بروکر)؛ فقط با کلید CRM."""
+    denied = _auth_error(request)
+    if denied is not None:
+        return denied
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = {}
+    code = str((payload or {}).get("code") or "").strip()
+    if not code:
+        return _json(request, {"ok": False, "error": "code required"}, 400)
+    try:
+        docs = await asyncio.to_thread(_delete_sale_file, code)
+        for doc in docs:
+            try:
+                import sale_listing
+                await sale_listing._unpublish(doc)  # پست کانال بروکر هم برداشته شود
+            except Exception as exc:
+                print("CRM delete unpublish error:", repr(exc))
+        result = await asyncio.to_thread(
+            lambda: db["files"].delete_many({"source": "sale_bale", "sale_v2": True, "sale_code": code}))
+        await asyncio.to_thread(lambda: db["sale_crm_private"].delete_one({"_id": code}))
+    except Exception as exc:
+        print("CRM delete error:", repr(exc))
+        return _json(request, {"ok": False, "error": "delete failed"}, 500)
+    return _json(request, {"ok": True, "deleted": result.deleted_count})
