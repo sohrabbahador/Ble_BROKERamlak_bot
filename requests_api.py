@@ -225,7 +225,8 @@ def _public_view(doc):
         "rid": doc.get("rid"), "type": doc.get("type"), "name": doc.get("name", ""),
         "phone": doc.get("phone", ""), "listing": doc.get("listing", {}), "details": doc.get("details", {}),
         "note": doc.get("note", ""), "status": doc.get("status", "new"),
-        "manager_note": doc.get("manager_note", ""), "created_at": doc.get("created_at"),
+        "manager_note": doc.get("manager_note", ""), "reply": doc.get("reply", ""),
+        "created_at": doc.get("created_at"),
         "updated_at": doc.get("updated_at"),
     }
 
@@ -265,10 +266,13 @@ async def crm_requests(request: Request):
     return _json(request, {"ok": True, "requests": rows, "counts": counts, "now": time.time()})
 
 
-def _update_request(rid, status, note):
+def _update_request(rid, status, note, reply=None):
     _ensure_indexes()
     now = time.time()
     sets = {"updated_at": now}
+    if reply is not None:
+        sets["reply"] = reply  # پاسخ عمومی مدیر؛ کاربر آن را در اپ می‌بیند (جدا از یادداشت داخلی)
+        sets["reply_at"] = now
     push = None
     if status:
         sets["status"] = status
@@ -301,12 +305,13 @@ async def crm_status(request: Request):
         rid = _clip(data.get("rid"), 40)
         status = _clip(data.get("status"), 20) or None
         note = _clip(data.get("note"), 1500) if "note" in data else None
-        if not rid or (status is None and note is None) or (status is not None and status not in STATUSES):
+        reply = _clip(data.get("reply"), 1500) if "reply" in data else None
+        if not rid or (status is None and note is None and reply is None) or (status is not None and status not in STATUSES):
             raise ValueError("bad fields")
     except Exception:
         return _json(request, {"ok": False, "error": "bad request"}, 400)
     try:
-        updated = await asyncio.to_thread(_update_request, rid, status, note)
+        updated = await asyncio.to_thread(_update_request, rid, status, note, reply)
     except Exception as exc:
         print("Request status error:", repr(exc))
         _log_error("تغییر وضعیت درخواست", "high", repr(exc), "خطای دیتابیس یا سرور",
@@ -366,3 +371,41 @@ async def crm_errors_resolve(request: Request):
     if not result.matched_count:
         return _json(request, {"ok": False, "error": "not found"}, 404)
     return _json(request, {"ok": True})
+
+
+# ---------------------------- پاسخ مدیر برای کاربر (عمومی، فقط با شناسه‌ی درخواست) ----------------------------
+_RID = re.compile(r"^[a-f0-9]{12}$")
+
+
+def _replies_for(ids):
+    _ensure_indexes()
+    docs = db["service_requests"].find(
+        {"rid": {"$in": ids}},
+        {"_id": 0, "rid": 1, "status": 1, "reply": 1, "type": 1, "listing": 1, "updated_at": 1, "reply_at": 1})
+    return [{"rid": d["rid"], "status": d.get("status", "new"), "reply": d.get("reply", ""), "type": d.get("type", ""),
+             "title": (d.get("listing") or {}).get("title", ""), "updated_at": d.get("updated_at"),
+             "reply_at": d.get("reply_at")} for d in docs]
+
+
+@router.options("/public/requests/replies")
+async def public_replies_options(request: Request):
+    return _preflight(request, "GET, OPTIONS")
+
+
+@router.get("/public/requests/replies")
+async def public_replies(request: Request):
+    """وضعیت و پاسخ مدیر برای درخواست‌هایی که همین دستگاه ثبت کرده است (شناسه‌ها تصادفی و غیرقابل حدس‌اند؛
+    نام و شماره‌ی هیچ کاربری برگردانده نمی‌شود)."""
+    methods = "GET, OPTIONS"
+    if not _rate_ok(_client_ip(request)):
+        return _json(request, {"ok": False, "error": "rate"}, 429, methods)
+    ids = [x.strip() for x in str(request.query_params.get("ids") or "").split(",")]
+    ids = [x for x in dict.fromkeys(ids) if _RID.match(x)][:20]
+    if not ids:
+        return _json(request, {"ok": True, "items": []}, 200, methods)
+    try:
+        items = await asyncio.to_thread(_replies_for, ids)
+    except Exception as exc:
+        print("Replies read error:", repr(exc))
+        return _json(request, {"ok": False, "error": "server"}, 500, methods)
+    return _json(request, {"ok": True, "items": items}, 200, methods)

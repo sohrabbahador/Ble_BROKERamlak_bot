@@ -32,6 +32,21 @@ def _env_int(name):
 
 SALE_FILING_CHAT_ID = _env_int("SALE_FILING_CHAT_ID")    # کانال فایلینگ خصوصی فروش
 SALE_PUBLISH_CHAT_ID = _env_int("SALE_PUBLISH_CHAT_ID")  # کانال بروکر (صفحه انتشار)
+
+
+def _env_int_list(name):
+    out = []
+    for part in os.getenv(name, "").replace(";", ",").split(","):
+        try:
+            out.append(int(part.strip()))
+        except ValueError:
+            continue
+    return out
+
+
+# کانال(های) فایلینگ ویلایی / کلنگی / زمین؛ شناسه‌ها با کاما جدا می‌شوند (مثلاً -1001234,-1005678).
+SALE_LAND_FILING_CHAT_IDS = set(_env_int_list("SALE_LAND_FILING_CHAT_IDS"))
+_LAND_UNKNOWN_NOTIFIED = set()
 SALE_PHONES = [p.strip() for p in os.getenv("SALE_PHONES", "09123692401,09003692401").split(",") if p.strip()]
 SALE_CHANNEL_HANDLE = os.getenv("SALE_CHANNEL_HANDLE", "@BROKER_amlak").strip() or "@BROKER_amlak"
 
@@ -769,6 +784,16 @@ async def handle_sale_channel_post(msg, is_edit=False):
             print("Sale /chatid -> chat_id=%s title=%s" % (chat_id, chat.get("title", "—")))
             await _notify_admin("شناسه این کانال: %s\nنام: %s" % (chat_id, chat.get("title", "—")))
             return True
+        if chat_id in SALE_LAND_FILING_CHAT_IDS:
+            await _process_filing(msg, is_edit)
+            return True
+        if (chat_id is not None and chat_id not in (SALE_FILING_CHAT_ID, SALE_PUBLISH_CHAT_ID)
+                and chat_id not in _LAND_UNKNOWN_NOTIFIED and "نوع ملک" in text and re.search(r"کد\s*[:：]", text)):
+            _LAND_UNKNOWN_NOTIFIED.add(chat_id)
+            await _notify_admin(
+                "پستی با قالب ویلایی/کلنگی/زمین از کانالی دریافت شد که برای ثبت فعال نیست.\n"
+                "نام: %s\nشناسه: %s\nبرای فعال‌سازی، این شناسه را به متغیر SALE_LAND_FILING_CHAT_IDS در Render اضافه کن "
+                "و سرویس را دوباره اجرا کن." % (chat.get("title", "—"), chat_id))
         if SALE_FILING_CHAT_ID is None:
             return False
         if chat_id == SALE_FILING_CHAT_ID:
@@ -779,4 +804,4 @@ async def handle_sale_channel_post(msg, is_edit=False):
         return False
     except Exception as exc:
         print("Sale channel handler error:", repr(exc))
-        return chat_id is not None and chat_id in (SALE_FILING_CHAT_ID, SALE_PUBLISH_CHAT_ID)
+        return chat_id is not None and (chat_id in (SALE_FILING_CHAT_ID, SALE_PUBLISH_CHAT_ID) or chat_id in SALE_LAND_FILING_CHAT_IDS)
