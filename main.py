@@ -29,10 +29,33 @@ try:
 except Exception as _requests_error:
     print("Requests API disabled:", repr(_requests_error))
 
+def _start_keep_alive():
+    """سرویس رایگان Render بعد از چند دقیقه بی‌کاری می‌خوابد و پست‌های بله در آن فاصله ممکن است گم شوند؛
+    هر ۱۰ دقیقه یک بار آدرس عمومی خود سرویس صدا زده می‌شود."""
+    url = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
+    if not url:
+        return
+    import threading
+    import time
+    import urllib.request
+
+    def _loop():
+        while True:
+            time.sleep(600)
+            try:
+                urllib.request.urlopen(url + "/", timeout=20).read(64)
+            except Exception as exc:
+                print("Keep-alive ping failed:", repr(exc))
+
+    threading.Thread(target=_loop, daemon=True).start()
+    print("Keep-alive enabled for", url)
+
+
 @app.on_event("startup")
 def startup_event():
     # راه‌اندازی اولیه دیتابیس
     init_db()
+    _start_keep_alive()
     try:
         from sale_listing import init_sale_indexes
         init_sale_indexes()

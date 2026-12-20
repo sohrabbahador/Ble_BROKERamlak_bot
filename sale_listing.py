@@ -657,6 +657,13 @@ async def _process_filing(msg, is_edit):
     print("Sale filing post: message_id=%s text_len=%d photo=%s group=%s edit=%s" % (
         message_id, len(text), bool(msg.get("photo")), msg.get("media_group_id"), is_edit))
     if not text:
+        if chat_id in SALE_LAND_FILING_CHAT_IDS:
+            # عیب‌یابی کانال ویلایی/کلنگی: ساختار واقعی پیام خالی (بدون متن و عکس) در لاگ نوشته می‌شود.
+            try:
+                import json as _json
+                print("Land channel empty post, raw=%s" % _json.dumps(msg, ensure_ascii=False)[:900])
+            except Exception:
+                print("Land channel empty post, keys=%s" % list(msg)[:12])
         _append_album_photo(msg)
         return
 
