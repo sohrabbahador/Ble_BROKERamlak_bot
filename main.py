@@ -38,6 +38,13 @@ try:
 except Exception as _requests_error:
     print("Requests API disabled:", repr(_requests_error))
 
+# پشتیبان ابری پنل مدیر (ذخیره و بازیابی اطلاعات پنل)
+try:
+    from backup_api import router as backup_router
+    app.include_router(backup_router)
+except Exception as _backup_error:
+    print("Backup API disabled:", repr(_backup_error))
+
 def _start_keep_alive():
     """سرویس رایگان Render بعد از چند دقیقه بی‌کاری می‌خوابد و پست‌های بله در آن فاصله ممکن است گم شوند؛
     هر ۱۰ دقیقه یک بار آدرس عمومی خود سرویس صدا زده می‌شود."""
