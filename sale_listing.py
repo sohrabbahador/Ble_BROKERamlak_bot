@@ -339,6 +339,7 @@ def build_record(fields, category, code):
     deed = _value(fields, "سند")
     living = _value(fields, "وضعیت سکونت")
     description = _value(fields, "توضیحات")
+    display_note = re.sub(r"[ \t]{2,}", " ", _value(fields, "توضیحات نمایشی")).strip()[:800]  # فقط برای سایت و اپ‌ها؛ هرگز وارد متن کانال عمومی نمی‌شود
     total_label = md_clean(price_raw)
     if total_label and "تومان" not in total_label:
         total_label += " تومان"
@@ -432,6 +433,8 @@ def build_record(fields, category, code):
         "x": "، ".join(x for x in ("، ".join(amenities), ("سند " + deed) if deed else "", description) if x),
         "am": amenities,
         "info": info,
+        "dn": display_note,
+        "y": year or "",
     }
     record = {
         "text": public_text,
@@ -444,6 +447,7 @@ def build_record(fields, category, code):
         "sale_category": category,
         "unit_price": unit_price,
         "site_card": site_card,
+        "display_note": display_note,
     }
     return record, warnings
 

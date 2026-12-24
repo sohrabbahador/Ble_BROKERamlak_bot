@@ -186,4 +186,8 @@ def build_record(src, ty, code, base, private, updated_ms):
         record["bt"] = 1  # فایل تهاتری: در دسته‌ی تهاتر هم نمایش داده می‌شود
     if base.get("ct"):
         record["ct"] = int(base["ct"])
+    if base.get("y"):
+        record["y"] = str(base["y"])[:20]  # سال ساخت (متن؛ پنل آن را به سال شمسی تبدیل می‌کند)
+    if base.get("dn"):
+        record["dn"] = str(base["dn"])[:800]  # توضیحات نمایشی برای پنل
     return record

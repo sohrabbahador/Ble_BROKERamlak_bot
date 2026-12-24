@@ -2,6 +2,7 @@
 # آدرس مدیریتی محافظت‌شده برای اپ (CRM): فهرست متنیِ فایل‌های موجود فروش به‌همراه اطلاعات خصوصی.
 # فقط با کلید محرمانه (CRM_API_KEY) و فقط برای دامنه‌ی سایت؛ هیچ تصویری ارسال نمی‌شود.
 import asyncio
+import re
 import hmac
 import json
 import os
@@ -54,6 +55,15 @@ def _created_ms(doc):
         return 0
 
 
+def _year_from_info(info):
+    """فایل‌های قدیمی سال ساخت را فقط داخل فهرست «info» دارند (مثلاً «سال ساخت ۱۴۰۰»)."""
+    for item in info or []:
+        match = re.match(r"^\s*سال\s*ساخت\s*[:：]?\s*(.+?)\s*$", str(item))
+        if match:
+            return match.group(1)
+    return ""
+
+
 def _build_records():
     docs = db["files"].find(
         {"source": "sale_bale", "sale_v2": True, "is_available": {"$ne": False}},
@@ -71,6 +81,7 @@ def _build_records():
             "t": card.get("t"), "a": card.get("a"), "p": card.get("p"), "m": card.get("m"), "r": card.get("r"),
             "f": floor, "x": card.get("x"), "pl": card.get("priceLabel"),
             "bt": 1 if card.get("barter") else 0, "ct": _created_ms(doc),
+            "dn": card.get("dn"), "y": card.get("y") or _year_from_info(card.get("info")),
         }
         records.append(crm_common.build_record(
             "sale", "فروش", code, base, private.get(code), int(float(doc.get("updated_at") or 0) * 1000)))

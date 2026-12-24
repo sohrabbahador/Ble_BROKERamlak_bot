@@ -85,6 +85,7 @@ def build_land_record(fields, category, code):
     swap_type = _value(fields, "نوع ملک مورد تهاتر")
     swap_value = _value(fields, "ارزش ملک مورد تهاتر")
     description = _value(fields, "توضیحات عمومی", "توضیحات")
+    display_note = re.sub(r"[ \t]{2,}", " ", _value(fields, "توضیحات نمایشی")).strip()[:800]  # فقط برای سایت و اپ‌ها؛ هرگز وارد متن کانال عمومی نمی‌شود
 
     tags = cat["tag"] + (" #تهاتر" if barter else "")
     lines = ["%s «%s»" % (tags, header_place), "کد %s" % code, "", "📍موقعیت: *%s*" % location, "", "📋 *مشخصات ملک*؛"]
@@ -130,10 +131,12 @@ def build_land_record(fields, category, code):
         "r": None, "f": "—",
         "x": "، ".join(x for x in (values["شرایط معامله"], ("سند " + values["سند"]) if values["سند"] else "", description) if x),
         "am": [], "info": info, "barter": barter,
+        "dn": display_note, "y": values["سال ساخت"] or "",
     }
     record = {
         "text": public_text, "kind": "فروش", "khab": None, "price": price, "meter": site_card["m"],
         "location": location, "sale_code": code, "sale_category": category, "unit_price": unit_price,
         "site_card": site_card, "barter": barter, "land_v3": True,
+        "display_note": display_note,
     }
     return record, warnings
